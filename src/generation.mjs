@@ -26,11 +26,11 @@ export function GenerateTiles(tiles) {
                 newImage[i][j] = tile.image[tile.image.length - j - 1][i];
             }
         }
-        return { image: newImage, constraint: tile.constraint, probability: ('probability' in tile ? tile.probability : 1), minHeight: ('minHeight' in tile ? tile.minHeight : 0), maxHeight: ('maxHeight' in tile ? tile.maxHeight : 1) };
+        return { image: newImage, constraint: tile.constraint, probability: ('probability' in tile ? tile.probability : 1) };
     }
     function Flip(tile) {
         const newImage = tile.image.map(row => row.slice().reverse());
-        return { image: newImage, constraint: tile.constraint, probability: ('probability' in tile ? tile.probability : 1), minHeight: ('minHeight' in tile ? tile.minHeight : 0), maxHeight: ('maxHeight' in tile ? tile.maxHeight : 1) };
+        return { image: newImage, constraint: tile.constraint, probability: ('probability' in tile ? tile.probability : 1) };
     }
 }
 

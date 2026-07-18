@@ -45,7 +45,7 @@ describe('generation.chances (cjs)', function () {
           const opposite = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' }[dir];
           const edgeB = (opposite === 'left') ? oTile.image[0].join('') : (opposite === 'right' ? oTile.image[oTile.image.length-1].join('') : oTile.image.map(r=>r[0]).join(''));
           if (edgeA === edgeB) {
-            const forbidEqual = (t.constraint && oTile.constraint && t.constraint.forbid === oTile.constraint.forbid);
+            const forbidEqual = (t.constraint?.forbid !== undefined && t.constraint.forbid === oTile.constraint?.forbid);
             if (!forbidEqual) {
               const got = chances.get(tid)[dir].get(otid);
               // expect probability equals the other tile's normalized probability

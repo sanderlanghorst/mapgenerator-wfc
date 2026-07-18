@@ -24,7 +24,9 @@ describe('wavemap.propagation (cjs)', function () {
     let chosenId = null;
     for (const [id, t] of tiles) {
       const h = heightmap[x][y];
-      if (!(t.minHeight > h || t.maxHeight < h)) { chosenId = id; break; }
+      const lo = t.constraint?.minHeight ?? 0;
+      const hi = t.constraint?.maxHeight ?? 1;
+      if (h >= lo && h <= hi) { chosenId = id; break; }
     }
     assert.notStrictEqual(chosenId, null, 'found at least one tile allowed at center');
 

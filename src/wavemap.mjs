@@ -1,5 +1,19 @@
 import { Directions, Opposites } from './constants.mjs';
 
+// Soft height bias: 1 inside [minHeight, maxHeight], linear ramp down to
+// HEIGHT_FLOOR over HEIGHT_FALLOFF distance outside, clamped at floor. Never
+// returns 0 — adjacency stays a hard rule but height becomes a preference.
+export const HEIGHT_FLOOR = 0.1;
+export const HEIGHT_FALLOFF = 0.15;
+export function heightWeight(tile, height) {
+    const lo = tile.constraint?.minHeight ?? 0;
+    const hi = tile.constraint?.maxHeight ?? 1;
+    if (height >= lo && height <= hi) return 1;
+    const dist = height < lo ? (lo - height) : (height - hi);
+    if (dist >= HEIGHT_FALLOFF) return HEIGHT_FLOOR;
+    return 1 - (dist / HEIGHT_FALLOFF) * (1 - HEIGHT_FLOOR);
+}
+
 function WeightedRandom(items, probabilities, temperature = 1, rng) {
     if (temperature <= 0) throw new Error('Temperature must be greater than 0');
     const filtered = items.map((item, idx) => ({ item, prob: probabilities[idx] })).filter(({ prob }) => prob > 0);
@@ -32,8 +46,6 @@ function UpdateProbabilities(x, y) {
             const chances = this.chances.get(n)[dir];
             for (const [cTileId, chance] of chances) {
                 let tileChance = sub.get(cTileId) || { number:0, totalChance:0 };
-                const tile = this.tiles.get(cTileId);
-                if (tile.minHeight > height || tile.maxHeight < height) continue;
                 tileChance.number++; tileChance.totalChance += chance; sub.set(cTileId, tileChance);
             }
         }
@@ -48,7 +60,8 @@ function UpdateProbabilities(x, y) {
     for (const [tId, tileChance] of neighborChances) {
         tileChance.totalChance = tileChance.totalChance / tileChance.number;
         if (tileChance.totalChance > 0 && tileChance.number >= mappedNeighbors.length) {
-            thisMap.set(tId, tileChance.totalChance);
+            const weight = heightWeight(this.tiles.get(tId), height);
+            thisMap.set(tId, tileChance.totalChance * weight);
         }
     }
     Normalize(thisMap);
@@ -66,6 +79,61 @@ function PropagateProbabilities(x,y){
     }
 }
 
+// Console dump of a WaveMap right after construction. Prints the tile catalog
+// (id, height band, normalized probability), the heightmap, and per-cell
+// allowed tile ids — useful for verifying the height filter and adjacency
+// before any Pick/Fix mutates state.
+export function DumpWaveInit(wm) {
+    const log = (typeof console !== 'undefined') ? console : null;
+    if (!log) return;
+
+    const tileRows = [];
+    for (const [id, t] of wm.tiles) {
+        tileRows.push({
+            id,
+            minHeight: t.constraint?.minHeight ?? 0,
+            maxHeight: t.constraint?.maxHeight ?? 1,
+            probability: Number((t.probability ?? 0).toFixed(4)),
+            forbid: t.constraint?.forbid ?? '',
+        });
+    }
+    log.groupCollapsed?.(`WaveMap init dump — ${wm.cols}×${wm.rows}, ${wm.tiles.size} tiles`);
+    log.log?.('tiles:'); log.table?.(tileRows);
+
+    const hmRows = [];
+    for (let y = 0; y < wm.rows; y++) {
+        const row = {};
+        for (let x = 0; x < wm.cols; x++) row[`x${x}`] = Number(wm.heightmap[x][y].toFixed(3));
+        hmRows.push(row);
+    }
+    log.log?.('heightmap:'); log.table?.(hmRows);
+
+    // Per-cell argmax: show which tile id has the highest probability after
+    // height-weighted init. Useful for verifying the soft bias matches the
+    // heightmap before propagation runs.
+    const argmaxIdGrid = [];
+    const argmaxCharGrid = [];
+    for (let y = 0; y < wm.rows; y++) {
+        const idRow = {};
+        const charRow = {};
+        for (let x = 0; x < wm.cols; x++) {
+            const m = wm.wave[x][y];
+            let bestId = -1, bestP = -Infinity;
+            for (const [tid, p] of m) {
+                if (p > bestP) { bestP = p; bestId = tid; }
+            }
+            const ch = bestId >= 0 ? wm.tiles.get(bestId).image[0][0] : '?';
+            idRow[`x${x}`] = bestId;
+            charRow[`x${x}`] = ch;
+        }
+        argmaxIdGrid.push(idRow);
+        argmaxCharGrid.push(charRow);
+    }
+    log.log?.('per-cell dominant tile (argmax id, post-init):'); log.table?.(argmaxIdGrid);
+    log.log?.('per-cell dominant tile (top-left char of that tile):'); log.table?.(argmaxCharGrid);
+    log.groupEnd?.();
+}
+
 export class WaveMap {
     constructor(rows, cols, tiles, chances, heightmap, random) {
         this.rows = rows; this.cols = cols; this.chances = chances; this.heightmap = heightmap; this.random = random; this.tiles = tiles;
@@ -73,7 +141,7 @@ export class WaveMap {
         for (let x=0;x<cols;x++) for (let y=0;y<rows;y++) {
             for (const [tileId] of chances) {
                 const tile = this.tiles.get(tileId); const height = this.heightmap[x][y];
-                this.wave[x][y].set(tileId, (tile.minHeight>height||tile.maxHeight<height)?0:1);
+                this.wave[x][y].set(tileId, heightWeight(tile, height));
             }
             Normalize(this.wave[x][y]);
         }

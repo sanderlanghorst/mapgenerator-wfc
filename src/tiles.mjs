@@ -75,8 +75,7 @@ const LandTiles = [
             [' ', ' ', '#', ' ', ' '],
             ['@', '@', '@', '@', '@'],
             ['@', '@', '@', '@', '@']],
-            minHeight: 0.7,
-            maxHeight: 1
+            constraint: { minHeight: 0.7, maxHeight: 1 }
     },
     {
         image: [
@@ -85,8 +84,7 @@ const LandTiles = [
             [' ', ' ', ' ', ' ', ' '],
             ['@', '@', '@', '@', '@'],
             ['@', '@', '@', '@', '@']],
-            minHeight: 0.7,
-            maxHeight: 1
+            constraint: { minHeight: 0.7, maxHeight: 1 }
     },
     {
         image: [
@@ -95,8 +93,7 @@ const LandTiles = [
             ['@', '@', '@', ' ', ' '],
             ['@', '@', '@', '@', '@'],
             ['@', '@', '@', '@', '@']],
-            minHeight: 0.7,
-            maxHeight: 1
+            constraint: { minHeight: 0.7, maxHeight: 1 }
     },
     {
         image: [
@@ -105,8 +102,7 @@ const LandTiles = [
             [' ', ' ', ' ', ' ', ' '],
             ['@', ' ', ' ', ' ', ' '],
             ['@', '@', ' ', ' ', ' ']],
-            minHeight: 0.7,
-            maxHeight: 1
+            constraint: { minHeight: 0.7, maxHeight: 1 }
     },
     {
         image: [
@@ -115,8 +111,7 @@ const LandTiles = [
             ['@', '@', '@', '@', '@'],
             ['@', '@', '@', '@', '@'],
             ['@', '@', '@', '@', '@']],
-            minHeight: 0.7,
-            maxHeight: 1
+            constraint: { minHeight: 0.7, maxHeight: 1 }
     },
     {
         image: [
@@ -126,8 +121,7 @@ const LandTiles = [
             ['~', '~', '~', '~', '~'],
             ['~', '~', '~', '~', '~']],
             probability: 1,
-            minHeight: 0,
-            maxHeight: 0.2
+            constraint: { minHeight: 0, maxHeight: 0.2 }
     },
     {
         image: [
@@ -136,8 +130,7 @@ const LandTiles = [
             ['~', '~', '~', '~', '~'],
             ['~', '~', '~', '~', '~'],
             ['~', '~', '~', '~', '~']],
-            minHeight: 0,
-            maxHeight: 0.2
+            constraint: { minHeight: 0, maxHeight: 0.2 }
     },
     {
         image: [
@@ -146,8 +139,7 @@ const LandTiles = [
             ['~', '~', '~', '~', ' '],
             ['~', '~', '~', '~', ' '],
             ['~', '~', '~', '~', ' ']],
-            minHeight: 0,
-            maxHeight: 0.2
+            constraint: { minHeight: 0, maxHeight: 0.2 }
     },
     {
         image: [
@@ -156,8 +148,7 @@ const LandTiles = [
             ['~', '~', '~', '~', '~'],
             ['~', '~', '~', '~', '~'],
             ['~', '~', '~', '~', '~']],
-            minHeight: 0,
-            maxHeight: 0.2
+            constraint: { minHeight: 0, maxHeight: 0.2 }
     },
     {
         image: [
@@ -167,8 +158,7 @@ const LandTiles = [
             ['~', '~', '~', '~', '~'],
             ['~', '~', '~', '~', '~']],
         probability: 0.2,
-            minHeight: 0,
-            maxHeight: 0.2
+            constraint: { minHeight: 0, maxHeight: 0.2 }
     },
 ];
 
@@ -305,7 +295,41 @@ const ChipColors = {
     'default': '#ccc'
 };
 
-const Colors = ChipColors;
-const Tiles = ChipTiles;
+// Author a 5x5 tile as visual rows (row-major, top-to-bottom, left-to-right)
+// and transpose to the engine's column-major image[x][y] storage. Keeps tile
+// art readable and prevents the row/column confusion that mis-orients edges.
+function fromRows(rows) {
+    const g = rows.map(r => r.split(''));
+    const img = [];
+    for (let x = 0; x < 5; x++) { img[x] = []; for (let y = 0; y < 5; y++) img[x][y] = g[y][x]; }
+    return img;
+}
+
+// Height-banded tileset: water (low), beach (mid), land (high) plus shore
+// seams. Each seam tile carries one band on one edge and the neighbouring band
+// on the opposite edge, so adjacent bands can meet. GenerateTiles rotates and
+// flips every seam into all four orientations, so only one base per boundary
+// is defined here. Seam bands straddle the boundary height so the soft height
+// bias prefers them exactly where two bands meet.
+const HeightTiles = [
+    // --- solids ---
+    { image: fromRows(['~~~~~', '~~~~~', '~~~~~', '~~~~~', '~~~~~']), probability: 1, constraint: { minHeight: 0,    maxHeight: 0.2  } },
+    { image: fromRows(['.....', '.....', '.....', '.....', '.....']), probability: 1, constraint: { minHeight: 0.2,  maxHeight: 0.6  } },
+    { image: fromRows(['#####', '#####', '#####', '#####', '#####']), probability: 1, constraint: { minHeight: 0.6,  maxHeight: 1    } },
+    // --- water|beach seam (left edge water, right edge beach) ---
+    { image: fromRows(['~~~..', '~~~..', '~~~..', '~~~..', '~~~..']), probability: 1, constraint: { minHeight: 0.15, maxHeight: 0.25 } },
+    // --- beach|land seam (left edge beach, right edge land) ---
+    { image: fromRows(['...##', '...##', '...##', '...##', '...##']), probability: 1, constraint: { minHeight: 0.55, maxHeight: 0.65 } },
+];
+
+const HeightColors = {
+    '~': '#1799ea',
+    '.': '#e6d28a',
+    '#': '#4a8a3a',
+    'default': '#ccc'
+};
+
+const Colors = HeightColors;
+const Tiles = HeightTiles;
 
 export { Tiles, Colors };
