@@ -305,42 +305,59 @@ function fromRows(rows) {
     return img;
 }
 
-// A 5x5 tile from its four corner terrains. Each pixel takes the terrain of
-// its quadrant (the middle row/column leans to top/left). Because an edge is
-// then determined solely by the two corners on that side, edge-equality
-// reduces to corner-agreement: two tiles fit iff their shared corners match.
-function cornerTile(tl, tr, bl, br) {
-    const rows = [];
-    for (let y = 0; y < 5; y++) {
-        let row = '';
-        for (let x = 0; x < 5; x++) {
-            const left = x <= 2, top = y <= 2;
-            row += top ? (left ? tl : tr) : (left ? bl : br);
-        }
-        rows.push(row);
-    }
-    return fromRows(rows);
-}
+// Shapes of the tiles that sit on a boundary between a lower band 'L' and a
+// higher band 'H', authored as readable 5x5 text blocks. Only one
+// representative per shape is written; GenerateTiles rotates and flips each
+// into its missing orientations. Together the solid, seam, corner, notch and
+// diagonal cover every corner configuration, so a boundary built from them is
+// adjacency-complete (any way the coastline turns has a matching tile).
+//   role: 'lo'  -> pure lower band     'hi' -> pure higher band
+//         'mix' -> straddles the boundary height (preferred where bands meet)
+const BOUNDARY_SHAPES = [
+    { role: 'lo', rows: ['LLLLL',
+                         'LLLLL',
+                         'LLLLL',
+                         'LLLLL',
+                         'LLLLL'] },
+    { role: 'hi', rows: ['HHHHH',
+                         'HHHHH',
+                         'HHHHH',
+                         'HHHHH',
+                         'HHHHH'] },
+    { role: 'mix', rows: ['LLLHH',   // seam: lower-left meets higher-right
+                          'LLLHH',
+                          'LLLHH',
+                          'LLLHH',
+                          'LLLHH'] },
+    { role: 'mix', rows: ['LLLHH',   // corner: higher only in the top-right
+                          'LLLHH',
+                          'LLLHH',
+                          'LLLLL',
+                          'LLLLL'] },
+    { role: 'mix', rows: ['HHHHH',   // notch: lower only in the bottom-left
+                          'HHHHH',
+                          'HHHHH',
+                          'LLLHH',
+                          'LLLHH'] },
+    { role: 'mix', rows: ['HHHLL',   // diagonal: higher on the anti-diagonal
+                          'HHHLL',
+                          'HHHLL',
+                          'LLLHH',
+                          'LLLHH'] },
+];
 
-// Every corner combination of two adjacent bands (lo, hi): solids, straight
-// seams, and corners all fall out of the 16 cases. This makes the boundary
-// adjacency-complete — any way the coastline turns has a valid tile, so no 2D
-// configuration can lock. Solids carry their pure band; mixed tiles straddle
-// the boundary height so the soft bias prefers them where the bands meet.
+// Stamp the boundary shapes onto a concrete band pair: 'L' -> lo char, 'H' ->
+// hi char, with the role deciding the height constraint.
 function boundaryTiles(lo, hi, bandLo, bandHi, straddle) {
-    const out = [];
-    for (let m = 0; m < 16; m++) {
-        const c = [0, 1, 2, 3].map(i => ((m >> i) & 1) ? hi : lo);
-        const distinct = new Set(c);
-        const constraint = distinct.size === 1 ? (c[0] === lo ? bandLo : bandHi) : straddle;
-        out.push({ image: cornerTile(c[0], c[1], c[2], c[3]), probability: 1, constraint });
-    }
-    return out;
+    return BOUNDARY_SHAPES.map(shape => {
+        const rows = shape.rows.map(r => r.split('').map(c => (c === 'H' ? hi : lo)).join(''));
+        const constraint = shape.role === 'lo' ? bandLo : shape.role === 'hi' ? bandHi : straddle;
+        return { image: fromRows(rows), probability: 1, constraint };
+    });
 }
 
-// Height-banded tileset: water (low) -> beach (mid) -> land (high), built from
-// the corner model above so both boundaries are complete (seams + corners).
-// GenerateTiles further rotates/flips the art; dedupe collapses duplicates.
+// Height-banded tileset: water (low) -> beach (mid) -> land (high). Two
+// boundaries (water|beach, beach|land) built from the shapes above.
 const WATER = { minHeight: 0,   maxHeight: 0.2 };
 const BEACH = { minHeight: 0.2, maxHeight: 0.6 };
 const LAND  = { minHeight: 0.6, maxHeight: 1   };
