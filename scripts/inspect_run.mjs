@@ -34,9 +34,8 @@ function tileChar(id) {
 function bandTag(id) {
     if (id === undefined) return '?';
     const t = tiles.get(id);
-    const lo = t.constraint?.minHeight ?? 0;
-    const hi = t.constraint?.maxHeight ?? 1;
-    return `${lo}-${hi}`;
+    const peak = t.constraint?.height;
+    return peak === undefined ? '-' : `${peak}`;
 }
 
 console.log(`seed=${JSON.stringify(seed)} cols=${cols} rows=${rows}`);

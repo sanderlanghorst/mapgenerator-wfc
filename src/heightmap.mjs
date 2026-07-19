@@ -36,5 +36,13 @@ export function generateHeightmap(width, height, randomGenerator, layers = 4, mi
     }
     return heightmap;
 }
+// Deterministic diagonal gradient from 0 (top-left) to 1 (bottom-right).
+// No RNG — a debug heightmap for eyeballing how tile probabilities respond to
+// a smooth, predictable height ramp across both axes.
+export function generateDiagonalHeightmap(width, height) {
+    const maxSum = (width - 1) + (height - 1) || 1;
+    return Array.from({ length: width }, (_, x) =>
+        Array.from({ length: height }, (_, y) => (x + y) / maxSum));
+}
 export function lerp(a,b,t){ return a + (b-a)*t; }
 export function SmoothStep(n){ return 6*Math.pow(n,5) - 15*Math.pow(n,4) + 10*Math.pow(n,3); }

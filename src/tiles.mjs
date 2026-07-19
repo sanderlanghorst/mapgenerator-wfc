@@ -75,7 +75,7 @@ const LandTiles = [
             [' ', ' ', '#', ' ', ' '],
             ['@', '@', '@', '@', '@'],
             ['@', '@', '@', '@', '@']],
-            constraint: { minHeight: 0.7, maxHeight: 1 }
+            constraint: { height: 0.85 }
     },
     {
         image: [
@@ -84,7 +84,7 @@ const LandTiles = [
             [' ', ' ', ' ', ' ', ' '],
             ['@', '@', '@', '@', '@'],
             ['@', '@', '@', '@', '@']],
-            constraint: { minHeight: 0.7, maxHeight: 1 }
+            constraint: { height: 0.85 }
     },
     {
         image: [
@@ -93,7 +93,7 @@ const LandTiles = [
             ['@', '@', '@', ' ', ' '],
             ['@', '@', '@', '@', '@'],
             ['@', '@', '@', '@', '@']],
-            constraint: { minHeight: 0.7, maxHeight: 1 }
+            constraint: { height: 0.85 }
     },
     {
         image: [
@@ -102,7 +102,7 @@ const LandTiles = [
             [' ', ' ', ' ', ' ', ' '],
             ['@', ' ', ' ', ' ', ' '],
             ['@', '@', ' ', ' ', ' ']],
-            constraint: { minHeight: 0.7, maxHeight: 1 }
+            constraint: { height: 0.85 }
     },
     {
         image: [
@@ -111,7 +111,7 @@ const LandTiles = [
             ['@', '@', '@', '@', '@'],
             ['@', '@', '@', '@', '@'],
             ['@', '@', '@', '@', '@']],
-            constraint: { minHeight: 0.7, maxHeight: 1 }
+            constraint: { height: 0.85 }
     },
     {
         image: [
@@ -121,7 +121,7 @@ const LandTiles = [
             ['~', '~', '~', '~', '~'],
             ['~', '~', '~', '~', '~']],
             probability: 1,
-            constraint: { minHeight: 0, maxHeight: 0.2 }
+            constraint: { height: 0.1 }
     },
     {
         image: [
@@ -130,7 +130,7 @@ const LandTiles = [
             ['~', '~', '~', '~', '~'],
             ['~', '~', '~', '~', '~'],
             ['~', '~', '~', '~', '~']],
-            constraint: { minHeight: 0, maxHeight: 0.2 }
+            constraint: { height: 0.1 }
     },
     {
         image: [
@@ -139,7 +139,7 @@ const LandTiles = [
             ['~', '~', '~', '~', ' '],
             ['~', '~', '~', '~', ' '],
             ['~', '~', '~', '~', ' ']],
-            constraint: { minHeight: 0, maxHeight: 0.2 }
+            constraint: { height: 0.1 }
     },
     {
         image: [
@@ -148,7 +148,7 @@ const LandTiles = [
             ['~', '~', '~', '~', '~'],
             ['~', '~', '~', '~', '~'],
             ['~', '~', '~', '~', '~']],
-            constraint: { minHeight: 0, maxHeight: 0.2 }
+            constraint: { height: 0.1 }
     },
     {
         image: [
@@ -158,7 +158,7 @@ const LandTiles = [
             ['~', '~', '~', '~', '~'],
             ['~', '~', '~', '~', '~']],
         probability: 0.2,
-            constraint: { minHeight: 0, maxHeight: 0.2 }
+            constraint: { height: 0.1 }
     },
 ];
 
@@ -305,14 +305,12 @@ function fromRows(rows) {
     return img;
 }
 
-// Shapes of the tiles that sit on a boundary between a lower band 'L' and a
-// higher band 'H', authored as readable 5x5 text blocks. Only one
-// representative per shape is written; GenerateTiles rotates and flips each
-// into its missing orientations. Together the solid, seam, corner, notch and
-// diagonal cover every corner configuration, so a boundary built from them is
-// adjacency-complete (any way the coastline turns has a matching tile).
-//   role: 'lo'  -> pure lower band     'hi' -> pure higher band
-//         'mix' -> straddles the boundary height (preferred where bands meet)
+// Shapes on a boundary between a lower terrain 'L' and a higher terrain 'H',
+// authored as readable 5x5 text blocks. The higher terrain appears only as a
+// thin 1px accent on the lower block, so transitions read as fine coastlines.
+// Only one representative per shape is written; GenerateTiles rotates and flips
+// each into its other orientations. Each tile's peak height is derived from its
+// pixel mix (see tileHeight), so mixed tiles land between the two solid peaks.
 const BOUNDARY_SHAPES = [
     { role: 'lo', rows: ['LLLLL',
                          'LLLLL',
@@ -324,56 +322,66 @@ const BOUNDARY_SHAPES = [
                          'HHHHH',
                          'HHHHH',
                          'HHHHH'] },
-    { role: 'mix', rows: ['LLLHH',   // seam: lower-left meets higher-right
-                          'LLLHH',
-                          'LLLHH',
-                          'LLLHH',
-                          'LLLHH'] },
-    { role: 'mix', rows: ['LLLHH',   // corner: higher only in the top-right
-                          'LLLHH',
-                          'LLLHH',
-                          'LLLLL',
-                          'LLLLL'] },
-    { role: 'mix', rows: ['HHHHH',   // notch: lower only in the bottom-left
-                          'HHHHH',
-                          'HHHHH',
-                          'LLLHH',
-                          'LLLHH'] },
-    { role: 'mix', rows: ['HHHLL',   // diagonal: higher on the anti-diagonal
-                          'HHHLL',
-                          'HHHLL',
-                          'LLLHH',
-                          'LLLHH'] },
+    { role: 'edge', rows: ['HHHHH',   // 1px line of higher band along the top
+                           'LLLLL',
+                           'LLLLL',
+                           'LLLLL',
+                           'LLLLL'], probability: 1 },
+    { role: 'innercorner', rows: ['HHHHH',   // 1px higher band wrapping the top-left
+                             'HHHHL',
+                             'HHLLL',
+                             'HHLLL',
+                             'HLLLL'], probability: 0.8 },
+    { role: 'corner', rows: ['HLLLL',   // 1px higher band wrapping the top-left
+                             'LLLLL',
+                             'LLLLL',
+                             'LLLLL',
+                             'LLLLL'], probability: 0.9 },
 ];
 
-// Stamp the boundary shapes onto a concrete band pair: 'L' -> lo char, 'H' ->
-// hi char, with the role deciding the height constraint.
-function boundaryTiles(lo, hi, bandLo, bandHi, straddle) {
+// Peak (most-probable) height per terrain char. A cell whose height equals a
+// tile's peak gives that tile full weight; see heightWeight in wavemap.mjs.
+const TerrainHeights = { '_': 0, '~': 0.1, '.': 0.4, '#': 0.6, '-': 0.9, '*': 1.2 };
+
+// A tile's peak height is the pixel-area-weighted average of its terrains'
+// peak heights, e.g. 5 water + 20 beach -> (5*0.1 + 20*0.4)/25 = 0.34.
+function tileHeight(image, heights) {
+    let sum = 0, count = 0;
+    for (const col of image) for (const ch of col) { sum += heights[ch] ?? 0; count++; }
+    return count ? sum / count : 0;
+}
+
+// Stamp the boundary shapes onto a concrete terrain pair ('L' -> lo, 'H' -> hi)
+// and give each tile a single peak height computed from its pixel mix.
+function boundaryTiles(lo, hi, heights) {
     return BOUNDARY_SHAPES.map(shape => {
         const rows = shape.rows.map(r => r.split('').map(c => (c === 'H' ? hi : lo)).join(''));
-        const constraint = shape.role === 'lo' ? bandLo : shape.role === 'hi' ? bandHi : straddle;
-        return { image: fromRows(rows), probability: 1, constraint };
+        const image = fromRows(rows);
+        return { image, probability: shape.probability ?? 1, constraint: { height: tileHeight(image, heights) } };
     });
 }
 
-// Height-banded tileset: water (low) -> beach (mid) -> land (high). Two
-// boundaries (water|beach, beach|land) built from the shapes above.
-const WATER = { minHeight: 0,   maxHeight: 0.2 };
-const BEACH = { minHeight: 0.2, maxHeight: 0.6 };
-const LAND  = { minHeight: 0.6, maxHeight: 1   };
+// Height-ranked terrains: water (low) -> beach (mid) -> land (high). Two
+// boundaries (water|beach, beach|land); mixed tiles get intermediate peaks.
 const HeightTiles = [
-    ...boundaryTiles('~', '.', WATER, BEACH, { minHeight: 0.1, maxHeight: 0.3 }),
-    ...boundaryTiles('.', '#', BEACH, LAND,  { minHeight: 0.5, maxHeight: 0.7 }),
+    ...boundaryTiles('_', '~', TerrainHeights),
+    ...boundaryTiles('~', '.', TerrainHeights),
+    ...boundaryTiles('.', '#', TerrainHeights),
+    ...boundaryTiles('#', '-', TerrainHeights),
+    ...boundaryTiles('-', '*', TerrainHeights),
 ];
 
 const HeightColors = {
+    '_': '#2613a3',
     '~': '#1799ea',
     '.': '#e6d28a',
     '#': '#4a8a3a',
+    '-': '#aaa',
+    '*': '#d9f6ff',
     'default': '#ccc'
 };
 
 const Colors = HeightColors;
 const Tiles = HeightTiles;
 
-export { Tiles, Colors };
+export { Tiles, Colors, TerrainHeights };

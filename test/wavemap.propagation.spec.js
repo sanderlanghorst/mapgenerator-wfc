@@ -20,15 +20,15 @@ describe('wavemap.propagation (cjs)', function () {
     const center = wm.GetChances(x, y);
     assert.ok(center.size > 1, 'center should have multiple options before Fix');
 
-    // pick a tile id allowed at center
-    let chosenId = null;
+    // pick the tile whose peak height is nearest the center's height
+    const h = heightmap[x][y];
+    let chosenId = null, bestDist = Infinity;
     for (const [id, t] of tiles) {
-      const h = heightmap[x][y];
-      const lo = t.constraint?.minHeight ?? 0;
-      const hi = t.constraint?.maxHeight ?? 1;
-      if (h >= lo && h <= hi) { chosenId = id; break; }
+      const peak = t.constraint?.height ?? h;
+      const d = Math.abs(peak - h);
+      if (d < bestDist) { bestDist = d; chosenId = id; }
     }
-    assert.notStrictEqual(chosenId, null, 'found at least one tile allowed at center');
+    assert.notStrictEqual(chosenId, null, 'found a tile to fix at center');
 
     const neighbors = [[x, y - 1], [x + 1, y], [x, y + 1], [x - 1, y]];
     const pre = neighbors.map(([nx, ny]) => JSON.stringify(Array.from(wm.GetChances(nx, ny))));

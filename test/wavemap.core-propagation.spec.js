@@ -189,65 +189,54 @@ describe('core propagation — controlled tileset (cjs)', function () {
   // -------------------------------------------------------------------------
   // ALL-HEIGHTS positive control. Every tile has identical NEUTRAL edges, so
   // adjacency NEVER excludes anything — the only thing steering the outcome is
-  // the height weight. We assert that at every height across the full range,
-  // the init argmax is the tile whose band contains that height. If this
-  // passes, the height core works and any real-tileset banding is an adjacency
-  // (tileset design) problem, not a height problem.
+  // the height weight. At every sampled height the init argmax must be the tile
+  // whose PEAK is closest to that height. If this passes, the height core works
+  // and any real-tileset banding is an adjacency problem, not a height problem.
   // -------------------------------------------------------------------------
-  it('all height bands are reachable when adjacency is unconstrained (init argmax)', async function () {
+  it('the tile whose peak is nearest the height wins (init argmax)', async function () {
     const { GenerateChancesFromTiles, WaveMap, Random } = await core();
 
     // Uniform edges 'nnn' on all four sides -> every tile fits every neighbour.
-    const bands = [
-      { lo: 0.0, hi: 0.2, ch: 'w' },
-      { lo: 0.2, hi: 0.4, ch: 'x' },
-      { lo: 0.4, hi: 0.6, ch: 'y' },
-      { lo: 0.6, hi: 0.8, ch: 'z' },
-      { lo: 0.8, hi: 1.0, ch: 'm' },
-    ];
-    const defs = bands.map(b => ({
-      image: edgeTile('nnn', 'nnn', 'nnn', 'nnn', b.ch),
-      constraint: { minHeight: b.lo, maxHeight: b.hi },
+    const peaks = [0.0, 0.25, 0.5, 0.75, 1.0];
+    const chars = ['w', 'x', 'y', 'z', 'm'];
+    const defs = peaks.map((h, i) => ({
+      image: edgeTile('nnn', 'nnn', 'nnn', 'nnn', chars[i]),
+      constraint: { height: h },
     }));
     const tiles = tilesMap(defs);
     const chances = GenerateChancesFromTiles(tiles);
 
-    // A single-cell map per sampled height keeps the check purely about the
-    // height weight at that cell.
+    const nearestPeak = (h) => peaks.reduce((best, p, i) =>
+      Math.abs(p - h) < Math.abs(peaks[best] - h) ? i : best, 0);
+
     for (const h of [0.05, 0.25, 0.45, 0.65, 0.85, 0.15, 0.35, 0.55, 0.75, 0.95]) {
       const wm = new WaveMap(1, 1, tiles, chances, [[h]], new Random('all-heights'));
       const winner = argmax(wm.GetChances(0, 0));
-      const band = bands[winner];
-      assert.ok(h >= band.lo && h <= band.hi,
-        `height ${h}: expected the winning tile's band to contain it, ` +
-        `got tile ${winner} band [${band.lo},${band.hi}] ('${band.ch}')`);
+      assert.strictEqual(winner, nearestPeak(h),
+        `height ${h}: expected the tile whose peak is nearest (${peaks[nearestPeak(h)]}), got tile ${winner} (peak ${peaks[winner]})`);
     }
   });
 
   // -------------------------------------------------------------------------
   // ALL-HEIGHTS across a 2D map, full collapse via argmax picking (no RNG),
-  // adjacency unconstrained. Every collapsed cell's band must contain its
-  // height — proving height drives output on BOTH axes when adjacency allows.
-  // We drive the collapse deterministically by fixing each cell to its init
-  // argmax, in reading order, and re-checking after all propagation.
+  // adjacency unconstrained. Every collapsed cell must be the tile whose peak
+  // is nearest its height — proving height drives output on BOTH axes when
+  // adjacency allows. We fix each cell to its init argmax in reading order.
   // -------------------------------------------------------------------------
   it('2D collapse follows the heightmap on both axes when adjacency is free', async function () {
     const { GenerateChancesFromTiles, WaveMap, Random } = await core();
 
-    const bands = [
-      { lo: 0.0, hi: 0.34, ch: 'w' },
-      { lo: 0.33, hi: 0.67, ch: 'y' },
-      { lo: 0.66, hi: 1.0, ch: 'm' },
-    ];
-    const defs = bands.map(b => ({
-      image: edgeTile('nnn', 'nnn', 'nnn', 'nnn', b.ch),
-      constraint: { minHeight: b.lo, maxHeight: b.hi },
+    const peaks = [0.0, 0.5, 1.0];
+    const chars = ['w', 'y', 'm'];
+    const defs = peaks.map((h, i) => ({
+      image: edgeTile('nnn', 'nnn', 'nnn', 'nnn', chars[i]),
+      constraint: { height: h },
     }));
     const tiles = tilesMap(defs);
     const chances = GenerateChancesFromTiles(tiles);
 
     // Heightmap[x][y] varying on BOTH axes so a vertical-only or horizontal-only
-    // bug would surface as cells stuck in the wrong band.
+    // bug would surface as cells stuck at the wrong peak.
     const cols = 3, rows = 3;
     const heightmap = [
       [0.05, 0.50, 0.95], // x=0 column: low, mid, high
@@ -256,24 +245,19 @@ describe('core propagation — controlled tileset (cjs)', function () {
     ];
     const wm = new WaveMap(rows, cols, tiles, chances, heightmap, new Random('grid-heights'));
 
-    // Record the init argmax we expect per cell (band containing its height).
-    function bandOf(h) { return bands.findIndex(b => h >= b.lo && h <= b.hi); }
+    const nearestPeak = (h) => peaks.reduce((best, p, i) =>
+      Math.abs(p - h) < Math.abs(peaks[best] - h) ? i : best, 0);
 
-    // Collapse deterministically: fix every cell to its init argmax.
     for (let x = 0; x < cols; x++) {
-      for (let y = 0; y < rows; y++) {
-        const want = argmax(wm.GetChances(x, y));
-        wm.Fix(x, y, want);
-      }
+      for (let y = 0; y < rows; y++) wm.Fix(x, y, argmax(wm.GetChances(x, y)));
     }
 
     for (let x = 0; x < cols; x++) {
       for (let y = 0; y < rows; y++) {
         const got = argmax(wm.GetChances(x, y));
         const h = heightmap[x][y];
-        const b = bands[got];
-        assert.ok(h >= b.lo && h <= b.hi,
-          `cell (${x},${y}) h=${h}: collapsed to band [${b.lo},${b.hi}] which excludes h`);
+        assert.strictEqual(got, nearestPeak(h),
+          `cell (${x},${y}) h=${h}: expected nearest-peak tile ${nearestPeak(h)} (peak ${peaks[nearestPeak(h)]}), got ${got} (peak ${peaks[got]})`);
       }
     }
   });

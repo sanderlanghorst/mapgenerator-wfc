@@ -24,4 +24,22 @@ describe('heightmap (cjs)', function () {
       assert.strictEqual(hm[x][y], hm2[x][y], `heightmap not deterministic at ${x},${y}`);
     }
   });
+
+  it('generateDiagonalHeightmap ramps 0 (top-left) to 1 (bottom-right) on both axes', async function () {
+    const { generateDiagonalHeightmap } = await import('../src/heightmap.mjs');
+
+    const width = 5, height = 3;
+    const hm = generateDiagonalHeightmap(width, height);
+
+    assert.strictEqual(hm.length, width);
+    assert.strictEqual(hm[0].length, height);
+    assert.strictEqual(hm[0][0], 0, 'top-left corner is 0');
+    assert.strictEqual(hm[width - 1][height - 1], 1, 'bottom-right corner is 1');
+
+    // strictly increasing along +x and along +y
+    for (let x = 0; x < width; x++) for (let y = 0; y < height; y++) {
+      if (x + 1 < width) assert.ok(hm[x + 1][y] > hm[x][y], `not increasing in x at ${x},${y}`);
+      if (y + 1 < height) assert.ok(hm[x][y + 1] > hm[x][y], `not increasing in y at ${x},${y}`);
+    }
+  });
 });

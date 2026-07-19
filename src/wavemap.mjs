@@ -1,17 +1,20 @@
 import { Directions, Opposites } from './constants.mjs';
 
-// Soft height bias: 1 inside [minHeight, maxHeight], linear ramp down to
-// HEIGHT_FLOOR over HEIGHT_FALLOFF distance outside, clamped at floor. Never
-// returns 0 — adjacency stays a hard rule but height becomes a preference.
-export const HEIGHT_FLOOR = 0.1;
-export const HEIGHT_FALLOFF = 0.15;
+// Soft height bias on tile probability. A tile has a single peak (most-probable)
+// height: weight is 1 when the cell's height equals the peak and eases STRICTLY
+// monotonically toward (but never down to) HEIGHT_FLOOR as the cell height moves
+// away — no flat region and never 0, so a tile whose peak is closer to the cell
+// height is always preferred. Tiles with no peak (e.g. non-height tilesets) are
+// height-neutral (weight 1 everywhere). HEIGHT_FALLOFF is the distance at which
+// the weight has dropped halfway to the floor; HEIGHT_FLOOR is the asymptote it
+// approaches but never reaches.
+export const HEIGHT_FLOOR = 0.05;
+export const HEIGHT_FALLOFF = 0.05;
 export function heightWeight(tile, height) {
-    const lo = tile.constraint?.minHeight ?? 0;
-    const hi = tile.constraint?.maxHeight ?? 1;
-    if (height >= lo && height <= hi) return 1;
-    const dist = height < lo ? (lo - height) : (height - hi);
-    if (dist >= HEIGHT_FALLOFF) return HEIGHT_FLOOR;
-    return 1 - (dist / HEIGHT_FALLOFF) * (1 - HEIGHT_FLOOR);
+    const peak = tile.constraint?.height;
+    if (peak === undefined) return 1;
+    const dist = Math.abs(height - peak);
+    return HEIGHT_FLOOR + (1 - HEIGHT_FLOOR) / (1 + (dist / HEIGHT_FALLOFF) ** 2);
 }
 
 function WeightedRandom(items, probabilities, temperature = 1, rng) {
@@ -91,8 +94,7 @@ export function DumpWaveInit(wm) {
     for (const [id, t] of wm.tiles) {
         tileRows.push({
             id,
-            minHeight: t.constraint?.minHeight ?? 0,
-            maxHeight: t.constraint?.maxHeight ?? 1,
+            height: t.constraint?.height ?? '',
             probability: Number((t.probability ?? 0).toFixed(4)),
             forbid: t.constraint?.forbid ?? '',
         });
@@ -137,6 +139,11 @@ export function DumpWaveInit(wm) {
 export class WaveMap {
     constructor(rows, cols, tiles, chances, heightmap, random) {
         this.rows = rows; this.cols = cols; this.chances = chances; this.heightmap = heightmap; this.random = random; this.tiles = tiles;
+        // Picking sharpness. Lower -> greedier (favours the highest-weight, i.e.
+        // most height-appropriate, tile); higher -> more random. Default 0.4
+        // follows the heightmap well while keeping some variety; 1 reproduces
+        // the original per-pick jitter of [0.8, 1.2] exactly.
+        this.temperature = 0.4;
         this.wave = Array.from({ length: cols }, () => Array.from({ length: rows }, () => new Map()));
         for (let x=0;x<cols;x++) for (let y=0;y<rows;y++) {
             for (const [tileId] of chances) {
@@ -166,7 +173,7 @@ export class WaveMap {
         const chosen = WeightedRandom(
             Array.from(chances.keys()),
             Array.from(chances.values()),
-            0.8 + this.random.Next()*0.4,
+            this.temperature * (0.9 + this.random.Next()*0.2),
             this.random
         );
         this.wave[x][y] = new Map([[chosen,1]]); PropagateProbabilities.call(this,x,y);

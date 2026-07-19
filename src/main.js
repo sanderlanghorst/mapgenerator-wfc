@@ -1,7 +1,7 @@
 import { Directions } from './constants.mjs';
 import { Random } from './random.mjs';
 import { GenerateTiles, GenerateChancesFromTiles } from './generation.mjs';
-import { generateHeightmap } from './heightmap.mjs';
+import { generateHeightmap, generateDiagonalHeightmap } from './heightmap.mjs';
 import { WaveMap } from './wavemap.mjs';
 import { Tiles, Colors } from './tiles.mjs';
 
@@ -10,15 +10,16 @@ const debug = {
     ids: false,
     probs: false,
     grid: false,
-    heights: false,
+    heights: true,
     adjacency: false,
     hover: false,
+    diagonalHeightmap: false, // use a deterministic diagonal gradient instead of noise
 };
 
 // Tile and canvas size parameters
-const tileSize = 20; // pixels per tile
-const mapCols = 20;
-const mapRows = 14;
+const tileSize = 30; // pixels per tile
+const mapCols = 40;
+const mapRows = 30;
 const stepSize = 1;
 
 let random;
@@ -38,6 +39,12 @@ function RenderAdjacencyCanvas(context, debugCtx, debugCanvas) {
     debugCanvas.height = context.tiles.size * context.tileSize * 4;
     for (const [tid, tile] of context.tiles) {
         DrawTile(debugCtx, tile, 0, tid * 4, context.tileSize);
+        debugCtx.fillStyle = '#444';
+        debugCtx.font = '12px Courier New';
+        debugCtx.fillText(`${tid}`, 0, tid * 4 * context.tileSize + 12);
+        if(tile.constraint) {
+            debugCtx.fillText(`height: ${tile.constraint.height}`, 0, tid * 4 * context.tileSize + 24);
+        }
         for (let di = 0; di < Directions.length; di++) {
             const chances = context.Chances.get(tid)[Directions[di]];
             debugCtx.fillStyle = '#444';
@@ -74,7 +81,7 @@ window.onload = function () {
     const debugDiv = document.getElementById('debugDiv');
 
     const context = {
-        tiles: new Map(), tileMap: undefined, Chances: new Map(), canvas: ctx, tileSize, mapCols, mapRows, heightmap: []
+        tiles: new Map(), tileMap: undefined, Chances: new Map(), canvas: ctx, tileSize, mapCols, mapRows, heightmap: [], temperature: 0.4
     };
 
     let iterations = 0;
@@ -124,6 +131,19 @@ window.onload = function () {
         if (on && debugCtx) RenderAdjacencyCanvas(context, debugCtx, dc);
         dc.style.display = on ? 'block' : 'none';
     });
+    // Diagonal heightmap changes generation, not just drawing, so regenerate.
+    const dbgDiagonal = document.getElementById('dbg-diagonal');
+    if (dbgDiagonal) dbgDiagonal.addEventListener('change', () => {
+        debug.diagonalHeightmap = dbgDiagonal.checked;
+        Reset();
+    });
+    // Pick temperature: lower -> greedier (height-appropriate tile), higher -> random.
+    const temperatureInput = document.getElementById('temperature');
+    if (temperatureInput) temperatureInput.addEventListener('change', () => {
+        const t = parseFloat(temperatureInput.value);
+        context.temperature = Number.isFinite(t) && t > 0 ? t : 1;
+        Reset();
+    });
 
     canvas.addEventListener('mousemove', (e) => {
         if (!debug.master || !debug.hover) return;
@@ -166,8 +186,11 @@ window.onload = function () {
     function Stop() { iterations = 0; }
 
     function Set(initialState) {
-        const heightmap = generateHeightmap(context.mapCols, context.mapRows, random);
+        const heightmap = debug.diagonalHeightmap
+            ? generateDiagonalHeightmap(context.mapCols, context.mapRows)
+            : generateHeightmap(context.mapCols, context.mapRows, random);
         context.tileMap = new WaveMap(context.mapRows, context.mapCols, context.tiles, context.Chances, heightmap, random);
+        context.tileMap.temperature = context.temperature;
         for (const { x, y, tile } of initialState || []) { if (context.tiles.has(tile)) context.tileMap.Fix(x, y, tile); else context.tileMap.Pick(x, y); }
         Draw(context);
         ClearInfoPanel();
@@ -275,12 +298,7 @@ function RenderInfoPanel(context, x, y) {
         const sorted = Array.from(wave).sort(([, av], [, bv]) => bv - av);
         lines.push(`candidates (${sorted.length}):`);
         for (const [tid, p] of sorted) {
-            lines.push(`  ${String(tid).padStart(3)}  ${(p * 100).toFixed(1).padStart(5)}%`);
-        }
-        const topTile = context.tiles.get(sorted[0][0]);
-        if (topTile && topTile.constraint) {
-            lines.push('top constraint:');
-            lines.push('  ' + JSON.stringify(topTile.constraint, null, 2).replace(/\n/g, '\n  '));
+            lines.push(`  ${String(tid).padStart(3)}  ${(p * 100).toFixed(1).padStart(5)}%: ${context.tiles.get(tid).constraint?.height ?? 0}`);
         }
     }
     panel.textContent = lines.join('\n');
