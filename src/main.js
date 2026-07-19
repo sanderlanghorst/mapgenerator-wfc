@@ -10,7 +10,7 @@ const debug = {
     ids: false,
     probs: false,
     grid: false,
-    heights: true,
+    heights: false,
     adjacency: false,
     hover: false,
     diagonalHeightmap: false, // use a deterministic diagonal gradient instead of noise

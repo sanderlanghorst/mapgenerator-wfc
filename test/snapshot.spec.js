@@ -2,7 +2,7 @@ const assert = require('assert');
 const fs = require('fs');
 
 describe('snapshot (cjs)', function () {
-  it.skip('matches the golden snapshot', async function () {
+  it('matches the golden snapshot', async function () {
     const { Random } = await import('../src/random.mjs');
     const { GenerateTiles, GenerateChancesFromTiles } = await import('../src/generation.mjs');
     const { generateHeightmap } = await import('../src/heightmap.mjs');
